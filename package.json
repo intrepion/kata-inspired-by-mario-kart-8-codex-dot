@@ -4,5 +4,12 @@
   },
   "name": "sunset-circuit",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "tsc && node scripts/write-runtime.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
 }
