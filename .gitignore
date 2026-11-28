@@ -120,3 +120,6 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+
+# TypeScript staging output
+.generated/
