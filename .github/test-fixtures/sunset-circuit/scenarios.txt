@@ -1,0 +1,51 @@
+{
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const press = (key, repeat = false) => handlers.keydown({ key, repeat, preventDefault() {} });
+  reset();
+  state = 'race';
+  press('p');
+  assert(state === 'paused', 'P did not pause an active race');
+  press('p', true);
+  assert(state === 'paused', 'key repeat toggled the pause state');
+  press('p');
+  assert(state === 'race', 'fresh P did not resume');
+  press('ArrowUp');
+  assert(keys.gas, 'accelerator press was not latched');
+  handlers.blur();
+  assert(state === 'paused' && Object.values(keys).every(down => !down), 'blur did not pause and clear held input');
+  const touchGas = buttons.find(button => button.dataset.key === 'gas');
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    touchGas.handlers.pointerdown({ preventDefault() {}, pointerId: 1 });
+    assert(keys.gas, 'touch accelerator press was not latched');
+    touchGas.handlers[event]();
+    assert(!keys.gas, event + ' left the touch accelerator latched');
+  }
+  console.log('PASS keyboard repeat, focus-loss pause and touch release paths');
+
+  // Drive the game's scheduler with the existing fake audio clock. No sound output is claimed.
+  state = 'title';
+  toggleMusic();
+  const clock = musicContext;
+  clock.state = 'suspended';
+  const stepAtSuspend = musicStep;
+  musicTick();
+  assert(musicStep === stepAtSuspend, 'suspended audio scheduled more notes');
+  clock.state = 'running';
+  for (let i = 0; i < 260; i++) {
+    clock.currentTime += 60 / themes.menu.bpm / 2;
+    musicTick();
+  }
+  assert(musicStep >= 256 && musicTrack === 'menu', 'menu music did not complete and repeat its arrangement');
+  clock.currentTime += 10;
+  const beforeGap = musicStep;
+  musicTick();
+  assert(musicStep > beforeGap && musicStep <= beforeGap + 2, 'audio clock gap scheduled stale notes');
+  toggleMusic();
+  assert(!musicEnabled && musicTimer === null, 'audio timer continued after mute');
+
+  clock.resume = () => Promise.reject(new Error('fixture: autoplay unavailable'));
+  toggleMusic();
+  await Promise.resolve();
+  assert(!musicEnabled && musicTimer === null && $('#sound').textContent === '♫ Music unavailable', 'rejected playback did not reset controls');
+  console.log('PASS complete music loop, clock resync, mute and playback refusal');
+}
