@@ -49,6 +49,69 @@ code+=`
   }
   $('#again').onclick(); check(state === 'countdown', 'retry did not start countdown');
   finish(); $('#choose').onclick(); check(state === 'title' && $('#hud').hidden, 'track menu did not reopen');
+  // Capture the current production frame output rather than duplicating HUD logic.
+  reset(); clear(); state = 'race'; selectedTrack = 0;
+  const key = (name, repeat = false) => ({key:name, repeat, preventDefault(){}});
+  handlers.keydown(key('p', true)); check(state === 'race', 'repeat paused race');
+  handlers.keydown(key('p')); check(state === 'paused', 'P did not pause');
+  const slot = player.active;
+  switchItem(); check(player.active === slot, 'paused slot changed');
+  handlers.keydown(key('p')); check(state === 'race', 'P did not resume');
+  const brake = buttons.find(b => b.dataset.key === 'brake');
+  brake.handlers.pointerdown({preventDefault(){},pointerId:1});
+  player.speed = 25; update(.05);
+  check(keys.brake && player.speed < 24, 'touch brake did not slow the kart');
+  brake.handlers.pointercancel(); check(!keys.brake, 'canceled touch held the brake');
+  buttons.find(b => b.dataset.key === 'item').handlers.pointerup();
+  buttons.find(b => b.dataset.key === 'switch').handlers.lostpointercapture();
+  handlers.keydown(key('ArrowUp')); handlers.blur();
+  check(state === 'paused' && !keys.gas, 'blur left race moving or held input');
+  handlers.keydown(key('p'));
+  for (const [place, suffix, charge, sparks] of [[2,'nd',.7,'BLUE SPARKS'],[3,'rd',1.6,'ORANGE SPARKS'],[4,'th',2.8,'PINK SPARKS'],[1,'st',.2,'']]) {
+    rivals.forEach((r,i)=>{r.progress=player.progress+(i<place-1?1:-1);});
+    last=1000; noticeTime=0; player.charge=charge; frame(1000);
+    check($('#place').innerHTML===place+'<sup>'+suffix+'</sup>', 'wrong live placing');
+    check($('#message').textContent===sparks, 'wrong live drift indicator');
+  }
+  player.items=['PEEL',null]; player.active=0; useItem();
+  const peel=hazards.at(-1);
+  peel.mesh.position.set(0,100,0);update(.02);
+  check(hazards.includes(peel)&&peel.life<25,'live peel was removed early');
+  peel.life=.01; player.pos.copy(peel.mesh.position); player.spin=0;
+  update(.02); check(!hazards.includes(peel)&&!player.spin, 'expired peel affected driver');
+  const random=Math.random;
+  try {
+    Math.random=()=>.1; player.progress=50; player.index=50; player.pos.copy(point(50)); player.coins=4;
+    for(const r of rivals){r.progress=10;r.itemTimer=10;}
+    rivals[0].progress=60; rivals[0].itemTimer=0;
+    update(0);
+    check(player.coins===2&&player.spin===1&&notice==='HIT BY A RIVAL!', 'nearby rival did not spend its item');
+  } finally { Math.random=random; }
+  showMenu(); recover(); handlers.keydown(key('p')); handlers.blur();
+  check(state==='title', 'race-only controls changed the menu');
+  $('#track').value='0';$('#start').onclick();check(selectedTrack===0, 'default circuit not selected');
+
+  // Advance a fake audio clock through the full arrangement with no real audio.
+  setMusicVolume();
+  musicContext = null; musicGain = null;
+  setMusicVolume(); musicTick();
+  window.webkitAudioContext=window.AudioContext; delete window.AudioContext;
+  toggleMusic(); check(musicEnabled && musicContext, 'prefixed audio did not start');
+  musicContext.state='suspended';const beforeSuspend=musicStep;musicTick();
+  check(musicStep===beforeSuspend, 'suspended context scheduled more notes');
+  musicContext.state='running';
+  for(let i=0;i<180;i++){musicContext.currentTime+=.23;musicTick();}
+  check(musicStep>=128, 'full 16-bar arrangement was not scheduled');
+  toggleMusic();const stableStep=musicStep;musicTick();check(musicStep===stableStep, 'muted music scheduled notes');
+  musicContext.resume=()=>Promise.reject(Error('denied'));
+  toggleMusic();await Promise.resolve();
+  check(!musicEnabled && musicTimer===null && $('#sound').textContent.includes('unavailable'), 'failed resume left music enabled');
+  let rejectStale;
+  musicContext.resume=()=>new Promise((resolve,reject)=>{rejectStale=reject;});
+  toggleMusic();toggleMusic();musicContext.resume=()=>Promise.resolve();toggleMusic();
+  rejectStale(Error('stale'));await Promise.resolve();
+  check(musicEnabled && musicTimer!==null, 'stale rejection muted current playback');
+  toggleMusic();
   console.log('PASS extended countdown, drift, lap crossing, track edge, coin cap, peel, seeker, and finish regressions');
 }
 `;
